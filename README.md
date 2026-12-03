@@ -2,7 +2,7 @@
 
 PayNest is a Java-based commerce and payment demonstration application designed for small South African merchants.
 
-The project combines lightweight order management with a configurable payment-routing subsystem. It demonstrates object-oriented programming, payment abstraction, rule-based routing, transaction risk evaluation, and audit logging.
+The project combines lightweight order management with a configurable payment-routing subsystem. It demonstrates object-oriented programming, interface-based payment abstraction, rule-driven routing, transaction risk evaluation, provider selection, fallback processing, and audit logging.
 
 ## Overview
 
@@ -17,8 +17,9 @@ This application allows a merchant to:
 - Process payments using different payment methods.
 - Evaluate transaction risk before routing.
 - Route transactions between payment providers.
-- Apply fallback routing when a primary provider is unavailable.
-- Record routing decisions for audit purposes.
+- Execute payment processing through the selected provider.
+- Attempt fallback processing when the primary provider fails or is unavailable.
+- Record routing decisions and processing outcomes for audit purposes.
 
 The implementation focuses on maintainability and extensibility while keeping the business logic simple and readable.
 
@@ -29,6 +30,7 @@ The implementation focuses on maintainability and extensibility while keeping th
 - Store product ID, name, and price.
 - Calculate product totals based on quantity.
 - Keep pricing logic separate from order logic.
+- Use `BigDecimal` for monetary calculations to avoid floating-point precision issues.
 
 ### Customer Management
 
@@ -42,10 +44,11 @@ The implementation focuses on maintainability and extensibility while keeping th
 - Calculate total costs automatically.
 - Print formatted summaries for checkout.
 - Validate that quantity values are greater than zero.
+- Use decimal-based calculations for order totals.
 
 ### Payment Handling
 
-The project uses a `PaymentMethod` abstraction to provide a common structure for different payment implementations.
+The project uses a `PaymentMethod` **interface** to provide a common contract for different payment implementations.
 
 Supported payment methods include:
 
@@ -54,13 +57,21 @@ Supported payment methods include:
 - `WalletPayment`
 - `PayJustNowPayment`
 
-The common payment abstraction handles shared validation and processing behaviour, while concrete payment implementations provide their own payment-processing behaviour.
+The interface provides shared default behaviour for:
 
-This makes it easier to introduce additional payment options without changing the existing checkout logic.
+- Payment amount validation.
+- Payment execution.
+- A consistent payment-processing contract.
+
+Each concrete payment class implements its own `doProcess(BigDecimal amount)` behaviour and supplies its payment type.
+
+This design follows interface-based programming and runtime polymorphism. The checkout process depends on the `PaymentMethod` interface rather than individual payment implementations.
+
+Using an interface also allows additional payment methods to be introduced without changing the existing checkout logic.
 
 ### Payment Provider Routing
 
-The routing subsystem demonstrates how transactions can be directed to different payment providers based on configurable routing criteria.
+The routing subsystem is responsible for selecting a payment provider and executing the transaction through that provider.
 
 Supported providers:
 
@@ -72,7 +83,10 @@ Routing decisions consider:
 - Transaction amount.
 - Supported bank identifiers.
 - Provider availability.
+- Routing-rule priority.
+- Provider eligibility.
 - Fallback eligibility.
+- Payment-processing results.
 
 The default low-amount threshold is R1,000.00.
 
@@ -81,16 +95,70 @@ The default low-amount threshold is R1,000.00.
 | Amount at or below R1,000 | Prefer Provider A |
 | Amount above R1,000 | Prefer Provider B |
 | Bank unsupported by both providers | Reject routing |
-| Primary provider unavailable | Attempt eligible fallback |
-| No eligible provider available | Return no selected provider |
+| Primary provider unavailable | Attempt an eligible fallback |
+| Primary provider processing fails | Attempt an eligible fallback |
+| No eligible provider available | Return an unsuccessful routing result |
 
 Unsupported banks are rejected rather than silently routed to an unrelated provider.
+
+#### Provider Processing Flow
+
+Provider selection and payment execution are treated as separate stages within the routing engine.
+
+The routing process follows this sequence:
+
+1. Receive a transaction.
+2. Validate the transaction details.
+3. Evaluate transaction risk.
+4. Evaluate routing rules in priority order.
+5. Determine which providers support the transaction's bank.
+6. Check provider availability.
+7. Select the highest-priority eligible provider.
+8. Execute payment processing through the selected provider.
+9. If processing fails or the provider is unavailable, evaluate fallback eligibility.
+10. Attempt processing through an eligible fallback provider.
+11. Record the final result and routing history.
+
+The routing engine returns a decision containing the selected provider and the outcome of processing.
+
+A successful provider selection does not automatically mean the payment succeeded. The final result depends on the provider's processing response.
+
+### Rule-Driven Routing
+
+The routing subsystem separates routing policy from the routing engine.
+
+Routing rules define the conditions under which a provider may be selected.
+
+The `RoutingRule` interface defines the common rule contract, including:
+
+- `matches(Transaction transaction)` — determines whether a rule applies.
+- `priority()` — determines the order in which rules are evaluated.
+
+Rules are evaluated in priority order so that important routing conditions are considered before lower-priority conditions.
+
+The routing subsystem includes:
+
+| Rule | Responsibility |
+|---|---|
+| `AmountRoutingRule` | Evaluates transaction amount against configured routing thresholds |
+| `BankSupportRule` | Determines whether a provider supports the transaction's bank |
+| `FallbackRule` | Determines whether an alternative provider is eligible for fallback processing |
+
+The `RoutingConfig` class stores configurable routing settings, including:
+
+- Low-amount threshold.
+- Provider A supported banks.
+- Provider B supported banks.
+
+This keeps routing configuration separate from the routing engine and makes routing policies easier to maintain.
+
+The design aims to avoid embedding provider-selection decisions directly into the routing engine. New routing rules and providers can be introduced without rewriting the entire routing process.
 
 ### Transaction Risk Evaluation
 
 The risk subsystem evaluates transactions before provider selection.
 
-The current `BasicRiskEvaluator` uses transaction amount to assign a risk level.
+The `BasicRiskEvaluator` uses transaction amount to assign a risk level.
 
 | Transaction amount | Risk level |
 |---|---|
@@ -100,18 +168,44 @@ The current `BasicRiskEvaluator` uses transaction amount to assign a risk level.
 
 Transactions must have an amount greater than zero.
 
+Risk levels:
+
+- `LOW`
+- `MEDIUM`
+- `HIGH`
+
+The `RiskEvaluator` interface separates risk evaluation from routing implementation.
+
 This is a basic demonstration model, not a production fraud-detection system. Future improvements could include transaction history, velocity checks, suspicious activity indicators, and configurable risk rules.
 
-### Routing Audit Logging
+### Routing Audit Logging and Traceability
 
-The `DecisionLogger` records routing decisions, including:
+The routing subsystem records the reasoning behind provider selection and payment processing.
 
-- Selected provider.
-- Human-readable decision reason.
-- Applied routing rules.
+The `RouteDecision` represents the outcome of a routing operation.
+
+The decision and associated logs should capture:
+
+- Transaction details.
+- Evaluated routing rules.
+- Matched routing rules.
+- Rule evaluation priority.
+- Transaction risk level.
+- Provider eligibility.
+- Provider availability.
+- Selected primary provider.
+- Processing result.
+- Fallback eligibility.
+- Fallback attempts.
 - Whether fallback routing was used.
+- Final payment outcome.
+- Human-readable decision reason.
 
-This provides a simple audit trail for understanding why a transaction was routed or rejected.
+The `DecisionLogger` provides a central place to record routing decisions.
+
+This creates a traceable record of why a provider was selected, why a fallback was attempted, and whether the transaction was successfully processed.
+
+The audit trail is useful for debugging, demonstrating routing behaviour, and understanding unsuccessful transactions.
 
 ### Testing
 
@@ -121,6 +215,7 @@ JUnit 5 tests cover core functionality, including:
 - Quantity validation.
 - Service-level order operations.
 - Payment processing logic.
+- Payment amount validation.
 - Payment failure handling.
 - Correct payment amounts passed to payment implementations.
 - Transaction risk evaluation.
@@ -130,7 +225,17 @@ JUnit 5 tests cover core functionality, including:
 - Provider availability.
 - Case-insensitive bank matching.
 
-Latest verified result: **17 tests passed, with zero failures or errors.**
+Additional routing tests should verify:
+
+- Actual provider payment execution.
+- Primary provider processing failure.
+- Fallback provider processing success.
+- Both providers failing.
+- Rule priority and evaluation order.
+- Rule-based provider eligibility.
+- Audit information for successful and unsuccessful processing.
+
+**Previously verified baseline:** 17 tests passed, with zero failures or errors. This result predates the additional provider-execution and rule-driven routing changes and must be re-verified after implementation.
 
 ## Project Structure
 
@@ -196,6 +301,7 @@ src/
 - Java 21
 - Maven
 - JUnit 5
+- `BigDecimal` for monetary calculations
 
 ## Prerequisites
 
@@ -234,7 +340,7 @@ mvn exec:java -Dexec.mainClass=app.PayNestApplication
 
 ## Expected Demonstrations
 
-The application runs two demonstrations.
+The application demonstrates order checkout and payment-provider routing.
 
 ### Order Checkout
 
@@ -252,7 +358,7 @@ The payment object is assigned to a `PaymentMethod` interface reference, demonst
 
 ### Payment Routing
 
-The routing demonstration evaluates four sample transactions.
+The routing demonstration evaluates sample transactions.
 
 | Scenario | Amount | Bank | Expected result |
 |---|---:|---|---|
@@ -261,11 +367,13 @@ The routing demonstration evaluates four sample transactions.
 | Unsupported bank | R500 | NEDBANK | Rejected |
 | Fallback transaction | R500 | FNB | Provider B fallback |
 
-For the fallback scenario, Provider A is temporarily marked unavailable. Provider B is selected because it supports FNB and remains available.
+For the fallback scenario, Provider A is temporarily marked unavailable. Provider B is selected if it supports FNB and is available.
 
-The demonstration evaluates risk before selecting a provider and logs the routing decision.
+The updated routing flow is intended to execute the transaction through the selected provider rather than stopping after provider selection.
 
-**Note:** The routing demonstration selects a provider but does not execute a second payment. Provider selection and payment processing are separate operations.
+If the primary provider cannot process the transaction, the routing engine evaluates and attempts an eligible fallback provider.
+
+The final decision records whether processing succeeded, whether fallback was used, and why the routing outcome occurred.
 
 ## Example Checkout Output
 
@@ -295,39 +403,39 @@ Total Amount Paid: R19900,00
 =========================
 ```
 
-*Note: The example output assumes the payment succeeds and reflects the application's current formatting.*
+*Note: The example output assumes the payment succeeds and reflects the application's demonstrated checkout formatting.*
 
 ## Payment Design Diagram
 
-The following class diagram illustrates the payment abstraction and its implementations.
+The following class diagram illustrates the payment interface and its implementations.
 
 ```mermaid
 classDiagram
     class PaymentMethod {
         <<interface>>
-        +processPayment(double amount) boolean
-        +isValidAmount(double amount) boolean
-        +doProcess(double amount) boolean
+        +processPayment(BigDecimal amount) boolean
+        +isValidAmount(BigDecimal amount) boolean
+        +doProcess(BigDecimal amount) boolean
         +getPaymentType() String
     }
 
     class CardPayment {
-        +doProcess(double amount) boolean
+        +doProcess(BigDecimal amount) boolean
         +getPaymentType() String
     }
 
     class EftPayment {
-        +doProcess(double amount) boolean
+        +doProcess(BigDecimal amount) boolean
         +getPaymentType() String
     }
 
     class WalletPayment {
-        +doProcess(double amount) boolean
+        +doProcess(BigDecimal amount) boolean
         +getPaymentType() String
     }
 
     class PayJustNowPayment {
-        +doProcess(double amount) boolean
+        +doProcess(BigDecimal amount) boolean
         +getPaymentType() String
     }
 
@@ -339,19 +447,21 @@ classDiagram
 
 The diagram shows that all four payment classes implement the same `PaymentMethod` interface while providing their own payment-processing behaviour.
 
+The shared default methods handle common validation and payment execution. Concrete classes implement the actual payment behaviour.
+
 ## Routing Architecture Diagram
 
-The following class diagram illustrates the payment-routing subsystem, including transaction risk evaluation, routing rules, provider selection, and audit logging.
+The following class diagram illustrates the routing subsystem, including transaction risk evaluation, prioritised routing rules, provider selection, fallback processing, and audit logging.
 
 ```mermaid
 classDiagram
     direction TB
 
     class Transaction {
-        -double amount
+        -BigDecimal amount
         -String bank
         -Instant timestamp
-        +getAmount() double
+        +getAmountDecimal() BigDecimal
         +getBank() String
         +getTimestamp() Instant
     }
@@ -391,12 +501,15 @@ classDiagram
     class RouteDecision {
         -PaymentProvider selectedProvider
         -String reason
+        -List~String~ evaluatedRules
         -List~String~ appliedRules
         -boolean fallbackUsed
+        -boolean processingSuccessful
         +getSelectedProvider() PaymentProvider
         +getReason() String
         +getAppliedRules() List~String~
         +isFallbackUsed() boolean
+        +isProcessingSuccessful() boolean
     }
 
     class PaymentProvider {
@@ -457,6 +570,7 @@ classDiagram
     DefaultRoutingEngine --> RoutingRule
     DefaultRoutingEngine --> PaymentProvider
     DefaultRoutingEngine --> RouteDecision
+    DefaultRoutingEngine --> RiskEvaluator
 
     RoutingEngine ..> Transaction
     RouteDecision --> PaymentProvider
@@ -467,15 +581,16 @@ classDiagram
 ### Routing Design Responsibilities
 
 - **Transaction:** Represents the transaction amount, bank identifier, and timestamp.
-- **RoutingEngine:** Defines the contract for evaluating a transaction and producing a routing decision.
-- **DefaultRoutingEngine:** Evaluates configured rules, bank support, and provider availability to select an eligible provider.
-- **RoutingConfig:** Stores the low-amount threshold and supported bank sets for providers.
+- **RoutingEngine:** Defines the contract for evaluating and routing transactions.
+- **DefaultRoutingEngine:** Coordinates rule evaluation, provider eligibility, payment execution, and fallback processing.
+- **RoutingConfig:** Stores configurable routing thresholds and supported bank sets.
 - **RoutingRule:** Defines a routing condition and its evaluation priority.
-- **AmountRoutingRule:** Identifies low-value transactions based on the configured threshold.
-- **BankSupportRule:** Determines whether a transaction's bank is supported.
-- **FallbackRule:** Identifies bank support eligibility for fallback routing.
-- **RouteDecision:** Encapsulates the selected provider, decision explanation, applied rules, and fallback status.
+- **AmountRoutingRule:** Evaluates transaction amounts against configured thresholds.
+- **BankSupportRule:** Determines whether a provider supports a transaction's bank.
+- **FallbackRule:** Evaluates whether an alternative provider is eligible for fallback processing.
+- **RouteDecision:** Encapsulates the selected provider, decision explanation, evaluated rules, applied rules, fallback status, and processing outcome.
 - **PaymentProvider:** Defines the contract for provider processing and availability.
+- **BasePaymentProvider:** Provides shared provider availability behaviour.
 - **ProviderA and ProviderB:** Simulate separate payment-processing providers.
 - **RiskEvaluator:** Evaluates transaction risk before routing.
 - **DecisionLogger:** Records routing outcomes for auditability.
@@ -521,9 +636,9 @@ The `Order` class manages the collection of items so totals remain consistent an
 
 ### Payment Abstraction and Polymorphism
 
-The `PaymentMethod` abstraction provides a common structure for all payment implementations.
+The `PaymentMethod` interface provides a common contract for all payment implementations.
 
-Shared validation and processing behaviour is handled through the common payment abstraction, while concrete payment classes provide their own processing behaviour.
+Shared validation and processing behaviour is handled through interface default methods, while concrete payment classes provide their own processing behaviour.
 
 This allows the `Order` class to use the same checkout process regardless of the selected payment method.
 
@@ -531,7 +646,7 @@ This allows the `Order` class to use the same checkout process regardless of the
 
 A payment method represents how a customer intends to pay, such as by card or wallet.
 
-A payment provider represents the external processor selected to handle a transaction.
+A payment provider represents the processor selected to handle a transaction.
 
 Keeping these concepts separate makes the application easier to extend and maintain.
 
@@ -541,9 +656,15 @@ The routing subsystem separates routing behaviour into individual rules and a ro
 
 `RoutingConfig` holds configurable routing thresholds and provider bank support.
 
-`DefaultRoutingEngine` evaluates routing rules in priority order and selects an eligible provider based on transaction amount, bank support, and provider availability.
+`DefaultRoutingEngine` evaluates rules in priority order, determines provider eligibility, and executes payment processing through the selected provider.
 
-`RouteDecision` stores the outcome, reason, applied rules, and fallback status.
+If processing fails, the engine evaluates fallback eligibility and can attempt an alternative provider.
+
+### Routing Traceability
+
+The routing decision records the rules evaluated, rules matched, provider selection, fallback attempts, and final processing outcome.
+
+This makes it easier to understand why a transaction was accepted, rejected, or redirected to another provider.
 
 ### Risk Evaluation
 
@@ -551,11 +672,28 @@ The risk evaluator is separated from provider routing so transaction risk can be
 
 The current amount-based model provides a foundation for more advanced risk evaluation.
 
+### Monetary Precision
+
+`BigDecimal` is used for monetary values and calculations to avoid the precision problems associated with floating-point types such as `double`.
+
 ### Extensibility
 
 The design keeps domain models, payment methods, providers, routing, rules, risk evaluation, and services in separate packages.
 
 This makes it easier to introduce new payment methods, providers, routing rules, and risk checks without placing all business logic in one class.
+
+## Future Improvements
+
+Potential extensions include:
+
+- Additional payment providers.
+- More configurable routing strategies.
+- Persistent transaction and routing audit history.
+- More advanced risk evaluation.
+- Provider-specific retry policies.
+- Configurable provider timeouts.
+- Integration with real payment gateways.
+- Improved reporting and transaction monitoring.
 
 ## Author
 

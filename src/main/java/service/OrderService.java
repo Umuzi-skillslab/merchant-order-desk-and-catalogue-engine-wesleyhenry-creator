@@ -8,6 +8,7 @@ import domain.Product;
 public class OrderService {
 
     public Order createOrder(int orderId, Customer customer) {
+
         return new Order(orderId, customer);
     }
 
@@ -16,6 +17,7 @@ public class OrderService {
     }
 
     public double calculateTotals(Order order) {
+
         return order.calculateTotal();
     }
 }

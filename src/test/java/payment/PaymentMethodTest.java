@@ -4,6 +4,9 @@ package payment;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigDecimal;
+
 import org.junit.jupiter.api.Test;
 
 import domain.Customer;
@@ -14,7 +17,6 @@ public class PaymentMethodTest {
 
     @Test
     void testCardPayment() {
-
         Order order = createOrder();
 
         PaymentMethod paymentMethod = new CardPayment();
@@ -27,7 +29,6 @@ public class PaymentMethodTest {
 
     @Test
     void testWalletPayment() {
-
         Order order = createOrder();
 
         PaymentMethod paymentMethod = new WalletPayment();
@@ -40,7 +41,6 @@ public class PaymentMethodTest {
 
     @Test
     void testCorrectAmountPassedToPaymentMethod() {
-
         Order order = createOrder();
 
         RecordingPaymentMethod paymentMethod =
@@ -49,20 +49,40 @@ public class PaymentMethodTest {
         order.checkout(paymentMethod);
 
         assertEquals(
-                order.calculateTotal(),
-                paymentMethod.getReceivedAmount(),
-                0.001
+                0,
+                order.calculateTotalDecimal()
+                        .compareTo(paymentMethod.getReceivedAmount())
         );
     }
 
     @Test
     void testFailedPayment() {
-
         Order order = createOrder();
 
         PaymentMethod paymentMethod = new FailedPaymentMethod();
 
         boolean result = order.checkout(paymentMethod);
+
+        assertFalse(result);
+    }
+
+    @Test
+    void testZeroAmountRejected() {
+        RecordingPaymentMethod paymentMethod =
+                new RecordingPaymentMethod();
+
+        boolean result = paymentMethod.processPayment(BigDecimal.ZERO);
+
+        assertFalse(result);
+    }
+
+    @Test
+    void testNegativeAmountRejected() {
+        RecordingPaymentMethod paymentMethod =
+                new RecordingPaymentMethod();
+
+        boolean result = paymentMethod.processPayment(
+                new BigDecimal("-100.00"));
 
         assertFalse(result);
     }
@@ -75,8 +95,11 @@ public class PaymentMethodTest {
                 "wesleyhenry@umuzi.org"
         );
 
-        Product laptop = new Product(1, "Laptop", 12000);
-        Product headphones = new Product(2, "Headphones", 1500);
+        Product laptop = new Product(
+                1, "Laptop", new BigDecimal("12000.00"));
+
+        Product headphones = new Product(
+                2, "Headphones", new BigDecimal("1500.00"));
 
         Order order = new Order(1, customer);
 
@@ -86,15 +109,13 @@ public class PaymentMethodTest {
         return order;
     }
 
-    private final class RecordingPaymentMethod extends PaymentMethod {
+    private static class RecordingPaymentMethod extends PaymentMethod {
 
-        private double receivedAmount;
+        private BigDecimal receivedAmount;
 
         @Override
-        protected boolean doProcess(double amount) {
-
+        protected boolean doProcess(BigDecimal amount) {
             receivedAmount = amount;
-
             return true;
         }
 
@@ -103,7 +124,7 @@ public class PaymentMethodTest {
             return "TEST";
         }
 
-        public double getReceivedAmount() {
+        public BigDecimal getReceivedAmount() {
             return receivedAmount;
         }
     }
@@ -111,7 +132,7 @@ public class PaymentMethodTest {
     private static class FailedPaymentMethod extends PaymentMethod {
 
         @Override
-        protected boolean doProcess(double amount) {
+        protected boolean doProcess(BigDecimal amount) {
             return false;
         }
 

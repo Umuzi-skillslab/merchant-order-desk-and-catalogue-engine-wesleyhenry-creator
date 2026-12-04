@@ -10,6 +10,7 @@ import rules.AmountRoutingRule;
 import rules.BankSupportRule;
 import rules.FallbackRule;
 import rules.RoutingRule;
+import java.util.HashSet;
 
 import java.time.Instant;
 import java.util.List;
@@ -27,12 +28,19 @@ class DefaultRoutingEngineTest {
     void setUp() {
         config = new RoutingConfig();
 
-        // Both providers support FNB for fallback testing.
-        config.getProviderABanks().add("FNB");
-        config.getProviderABanks().add("ABSA");
+        // Configure Provider A banks.
+        config.setProviderABanks(
+                new java.util.HashSet<>(
+                        List.of("FNB", "ABSA")
+                )
+        );
 
-        config.getProviderBBanks().add("FNB");
-        config.getProviderBBanks().add("CAPITEC");
+        // Configure Provider B banks.
+        config.setProviderBBanks(
+                new java.util.HashSet<>(
+                        List.of("FNB", "CAPITEC")
+                )
+        );
 
         providerA = new ProviderA();
         providerB = new ProviderB();

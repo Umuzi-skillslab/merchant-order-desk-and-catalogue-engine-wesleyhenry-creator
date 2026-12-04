@@ -1,5 +1,6 @@
 package risk;
 
+import config.RoutingConfig;
 import domain.Transaction;
 import org.junit.jupiter.api.Test;
 
@@ -9,8 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BasicRiskEvaluatorTest {
 
+    private final RoutingConfig config = new RoutingConfig();
+
     private final BasicRiskEvaluator evaluator =
-            new BasicRiskEvaluator();
+            new BasicRiskEvaluator(config);
 
     private Transaction transaction(double amount) {
         return new Transaction(

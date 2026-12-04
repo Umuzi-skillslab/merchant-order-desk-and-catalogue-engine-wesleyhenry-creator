@@ -103,7 +103,7 @@ public class PayNestApplication {
                 config
         );
 
-        RiskEvaluator riskEvaluator = new BasicRiskEvaluator();
+        BasicRiskEvaluator riskEvaluator = new BasicRiskEvaluator(config);
         DecisionLogger decisionLogger = new DecisionLogger();
 
         // Scenario 1: Low-value transaction.

@@ -25,6 +25,7 @@ import rules.RoutingRule;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 public class PayNestApplication {
 
@@ -72,12 +73,12 @@ public class PayNestApplication {
 
         config.setLowAmountThreshold(new BigDecimal("1000.00"));
 
-        config.getProviderABanks().addAll(
-                List.of("FNB", "ABSA")
+        config.setProviderABanks(
+                Set.of("FNB", "ABSA")
         );
 
-        config.getProviderBBanks().addAll(
-                List.of("FNB", "CAPITEC")
+        config.setProviderBBanks(
+                Set.of("FNB", "CAPITEC")
         );
 
         // 2. Create providers.

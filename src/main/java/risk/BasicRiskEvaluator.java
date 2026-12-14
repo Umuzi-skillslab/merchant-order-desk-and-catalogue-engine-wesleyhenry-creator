@@ -11,11 +11,12 @@ public class BasicRiskEvaluator implements RiskEvaluator {
     private final RoutingConfig config;
 
     public BasicRiskEvaluator(RoutingConfig config) {
-        this.config = Objects.requireNonNull(config);
+        this.config = Objects.requireNonNull(config, "config");
     }
 
     @Override
     public RiskLevel evaluate(Transaction transaction) {
+
         Objects.requireNonNull(transaction, "transaction");
 
         BigDecimal amount = transaction.getAmountDecimal();

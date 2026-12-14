@@ -2,6 +2,8 @@ package rules;
 
 import providers.PaymentProvider;
 
+import java.util.Objects;
+
 public class RoutingPlan {
 
     private final Class<? extends PaymentProvider> primaryProvider;
@@ -13,8 +15,16 @@ public class RoutingPlan {
             Class<? extends PaymentProvider> fallbackProvider,
             String description) {
 
-        this.primaryProvider = primaryProvider;
+        this.primaryProvider = Objects.requireNonNull(
+                primaryProvider, "primaryProvider");
+
         this.fallbackProvider = fallbackProvider;
+
+        if (description == null || description.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Routing description cannot be blank");
+        }
+
         this.description = description;
     }
 

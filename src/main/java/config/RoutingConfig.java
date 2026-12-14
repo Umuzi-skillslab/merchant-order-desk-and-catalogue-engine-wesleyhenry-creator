@@ -1,3 +1,4 @@
+
 package config;
 
 import java.math.BigDecimal;
@@ -6,9 +7,14 @@ import java.util.Set;
 
 public class RoutingConfig {
 
-    private BigDecimal lowAmountThreshold = new BigDecimal("1000.00");
-    private BigDecimal lowRiskLimit = new BigDecimal("1000.00");
-    private BigDecimal mediumRiskLimit = new BigDecimal("10000.00");
+    private BigDecimal lowAmountThreshold =
+            new BigDecimal("1000.00");
+
+    private BigDecimal lowRiskLimit =
+            new BigDecimal("1000.00");
+
+    private BigDecimal mediumRiskLimit =
+            new BigDecimal("10000.00");
 
     private Set<String> providerABanks = new HashSet<>();
     private Set<String> providerBBanks = new HashSet<>();
@@ -28,6 +34,12 @@ public class RoutingConfig {
 
     public void setLowRiskLimit(BigDecimal value) {
         validateNonNegative(value, "Low risk limit");
+
+        if (value.compareTo(mediumRiskLimit) > 0) {
+            throw new IllegalArgumentException(
+                    "Low risk limit cannot exceed medium risk limit");
+        }
+
         this.lowRiskLimit = value;
     }
 
@@ -51,6 +63,10 @@ public class RoutingConfig {
     }
 
     public void setProviderABanks(Set<String> banks) {
+        if (banks == null) {
+            throw new IllegalArgumentException(
+                    "Provider A banks cannot be null");
+        }
         this.providerABanks = new HashSet<>(banks);
     }
 
@@ -59,6 +75,10 @@ public class RoutingConfig {
     }
 
     public void setProviderBBanks(Set<String> banks) {
+        if (banks == null) {
+            throw new IllegalArgumentException(
+                    "Provider B banks cannot be null");
+        }
         this.providerBBanks = new HashSet<>(banks);
     }
 

@@ -14,31 +14,32 @@ public class AmountRoutingRule extends AbstractRoutingRule {
 
     public AmountRoutingRule(int priority, RoutingConfig config) {
         super(priority);
-        this.config = Objects.requireNonNull(config);
+        this.config = Objects.requireNonNull(config, "config");
     }
 
     @Override
     public boolean matches(Transaction transaction) {
-        Objects.requireNonNull(transaction);
-
-        return transaction.getAmountDecimal()
-                .compareTo(config.getLowAmountThreshold()) <= 0;
+        Objects.requireNonNull(transaction, "transaction");
+        return true;
     }
 
     @Override
     public RoutingPlan routingPlan(Transaction transaction) {
+
+        Objects.requireNonNull(transaction, "transaction");
+
         BigDecimal amount = transaction.getAmountDecimal();
 
         if (amount.compareTo(config.getLowAmountThreshold()) <= 0) {
             return new RoutingPlan(
                     ProviderA.class,
                     ProviderB.class,
-                    "Low-amount routing strategy");
+                    "Low-amount strategy: Provider A preferred");
         }
 
         return new RoutingPlan(
                 ProviderB.class,
                 ProviderA.class,
-                "High-amount routing strategy");
+                "High-amount strategy: Provider B preferred");
     }
 }
